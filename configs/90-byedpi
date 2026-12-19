@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# NetworkManager: ağ bağlantısı kurulunca / IP değişince byedpi tünelini yeniden başlat.
+IFACE="$1"; EVENT="$2"
+
+# Sanal arayüzleri yok say
+case "$IFACE" in
+  byedpi-tun|lo|veth*|docker*|br-*|virbr*|tailscale*|wg*|tun*|tap*|mullvad*) exit 0 ;;
+esac
+case "$EVENT" in
+  up|dhcp4-change) ;;
+  *) exit 0 ;;
+esac
+
+# Kullanıcı servisi bilerek durdurduysa (ör. VPN için) dokunma
+systemctl is-active --quiet byedpi-start.service || exit 0
+
+# Art arda gelen olayları tek yeniden başlatmaya indir (3 sn sonra, tek sefer)
+systemd-run --quiet --on-active=3s --unit=byedpi-netchange \
+  /usr/bin/systemctl restart byedpi-start.service 2>/dev/null || true
+exit 0

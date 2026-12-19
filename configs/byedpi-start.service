@@ -1,18 +1,20 @@
 [Unit]
-Description=Start byedpi service at boot
-After=network-online.target
-Wants=network-online.target
+Description=ByeDPI tüneli (byedpictl) — açılışta başlat
+Wants=network-online.target dnscrypt-proxy.service
+After=network-online.target NetworkManager-wait-online.service dnscrypt-proxy.service
 
 [Service]
-Type=forking
-
-ExecStart=/usr/bin/bash -c '/usr/local/bin/byedpictl tun start'
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=150
+# Önceki oturumdan kalan artıkları temizle (çalışmıyorsa hata verir, '-' ile yok sayılır)
+ExecStartPre=-/usr/local/bin/byedpictl tun stop
+ExecStartPre=/usr/local/libexec/byedpi-wait.sh
+ExecStart=/usr/local/bin/byedpictl tun start
 ExecStop=/usr/local/bin/byedpictl tun stop
 ExecReload=/usr/local/bin/byedpictl tun restart
-
 Restart=on-failure
-RestartSec=5
-
+RestartSec=10
 StandardOutput=journal
 StandardError=journal
 

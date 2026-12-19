@@ -116,6 +116,8 @@ if [[ $emin =~ ^(evet|e)$ ]]; then
         echo "systemd tespit edildi. servis siliniyor..."
         sudo systemctl disable byedpi-start.service
         sudo rm -rf /etc/systemd/system/byedpi-start.service
+        sudo rm -f /usr/local/libexec/byedpi-wait.sh /etc/NetworkManager/dispatcher.d/90-byedpi
+        sudo systemctl daemon-reload
       fi
     fi
 else
@@ -129,6 +131,13 @@ if [[ $paketemin =~ ^(evet|e)$ ]]; then
     paket-yonetici-tanimla
     echo "secilen paket yoneticisi ile dnscrypt-proxy paketi kaldiriliyor..."
     sudo ${paketyonetici} dnscrypt-proxy
+    sudo rm -f /etc/systemd/system/dnscrypt-proxy.service.d/cache.conf /etc/systemd/resolved.conf.d/10-dnscrypt.conf /etc/NetworkManager/conf.d/90-dns-none.conf
+    # resolv.conf'u systemd-resolved symlink'ine geri dondur (kurulum gercek dosya yazmisti)
+    if [[ -e /run/systemd/resolve/stub-resolv.conf ]]; then
+      sudo ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+      sudo systemctl restart systemd-resolved
+    fi
+    sudo nmcli general reload 2>/dev/null || true
     if command -v nmcli &> /dev/null; then
       aktif_ag=$(nmcli -t -f NAME connection show --active | head -n1)
     if [ -z "$aktif_ag" ]; then

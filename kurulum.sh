@@ -258,16 +258,45 @@ EOF
 
 resolv-conf() {
   echo "resolv.conf dosyasi guncelleniyor..."
-  echo "UYARI: mevcut resolv.conf dosyasinin uzerine yazilacaktir. Orijinal resolv.conf yedekleniyor..."
 
-  sudo cp /etc/resolv.conf /etc/resolv.conf.bak
-  sudo cp configs/resolv.conf /etc/resolv.conf
+  # Fedora'da /etc/resolv.conf, /run altindaki gecici dosyaya giden bir symlink'tir.
+  # 'cp' symlink'in arkasina yazar ve ayar yeniden baslatmada kaybolur; bu yuzden once symlink kaldirilir.
+  if [[ -L /etc/resolv.conf ]]; then
+    echo "UYARI: /etc/resolv.conf bir symlink ($(readlink /etc/resolv.conf)). Kaldirilip gercek dosya yazilacak."
+    sudo rm -f /etc/resolv.conf
+  elif [[ ! -f /etc/resolv.conf.bak ]]; then
+    echo "UYARI: mevcut resolv.conf dosyasinin uzerine yazilacaktir. Orijinal resolv.conf yedekleniyor..."
+    sudo cp /etc/resolv.conf /etc/resolv.conf.bak
+  fi
+  sudo install -m 644 configs/resolv.conf /etc/resolv.conf
+  command -v restorecon &> /dev/null && sudo restorecon /etc/resolv.conf || true
 }
 
 dnscrypt-config() {
   echo "dnscrypt-proxy configi kuruluyor..."
 
   sudo cp configs/dnscrypt-proxy.toml /etc/dnscrypt-proxy/dnscrypt-proxy.toml
+
+  # Fedora'da /var/cache/dnscrypt-proxy yoksa cozumleyici listesi her acilista yeniden indirilir
+  sudo mkdir -p /etc/systemd/system/dnscrypt-proxy.service.d
+  printf '[Service]\nCacheDirectory=dnscrypt-proxy\n' | sudo tee /etc/systemd/system/dnscrypt-proxy.service.d/cache.conf >/dev/null
+  sudo systemctl daemon-reload
+
+  # systemd-resolved varsa (Fedora) ust sunucu olarak dnscrypt-proxy'yi goster
+  if systemctl list-unit-files systemd-resolved.service &> /dev/null; then
+    sudo mkdir -p /etc/systemd/resolved.conf.d
+    sudo tee /etc/systemd/resolved.conf.d/10-dnscrypt.conf >/dev/null <<'EOF2'
+[Resolve]
+DNS=127.0.0.1
+Domains=~.
+DNSSEC=no
+DNSOverTLS=no
+LLMNR=no
+MulticastDNS=no
+FallbackDNS=
+EOF2
+    sudo systemctl restart systemd-resolved
+  fi
 
   echo "dnscrypt-proxy'i dogru sekilde kullanmak icin masaustu ortaminizin ayarlarindan dns'i 127.0.0.1 olarak ayarlamalisiniz."
   echo "nasil yapilacagini bilmiyorsaniz rehber videosuna bakabilirsiniz."
@@ -281,7 +310,14 @@ systemd-service() {
   if [[ $(ps -p 1 -o comm=) == "systemd" ]]; then
       echo "systemd kullaniliyor."
       echo "systemd servisi kuruluyor..."
+      sudo install -D -m 755 configs/byedpi-wait.sh /usr/local/libexec/byedpi-wait.sh
+      command -v restorecon &> /dev/null && sudo restorecon /usr/local/libexec/byedpi-wait.sh || true
       sudo cp configs/byedpi-start.service /etc/systemd/system/byedpi-start.service
+      if [[ -d /etc/NetworkManager/dispatcher.d ]]; then
+          echo "ag degisince tuneli yenileyen NetworkManager dispatcher betigi kuruluyor..."
+          sudo install -m 755 configs/90-byedpi /etc/NetworkManager/dispatcher.d/90-byedpi
+          command -v restorecon &> /dev/null && sudo restorecon /etc/NetworkManager/dispatcher.d/90-byedpi || true
+      fi
       sleep 1
       sudo systemctl daemon-reload
       sleep 2
@@ -320,8 +356,12 @@ byedpi-setup() {
 
 byedpi-aktiflestir() {
   if command -v byedpictl &> /dev/null; then
-    echo "byedpictl otomatik olarak baslatiliyor..."
-    sudo byedpictl tun start
+    if sudo byedpictl tun status | grep -q "tunnel: running"; then
+      echo "byedpictl zaten calisiyor."
+    else
+      echo "byedpictl otomatik olarak baslatiliyor..."
+      sudo byedpictl tun start
+    fi
   else
     echo "byedpictl bulunamadi..."
   fi

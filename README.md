@@ -46,6 +46,7 @@ Bu uygulamanın kullanımından doğan her türlü yasal sorumluluk kullanan ki�
 * **Ubuntu/Debian desteği (6 Eylül itibariyle) kaldırılmıştır.**
   Bunun sebebi, `dnscrypt-proxy`’nin apt ile gelen sürümünün Fedora ve Arch'a kıyasla farklı çalışmasıdır.
 * Her türlü **Pull Request**’e açığım.
+* **Fedora notları:** `/etc/resolv.conf` symlink'i kurulumda gerçek dosyaya çevrilir (yoksa ayar yeniden başlatmada kaybolur), servis `dnscrypt-proxy` hazır olduktan sonra başlar ve ağ değiştiğinde (Wi-Fi ↔ kablo vb.) NetworkManager dispatcher ile tünel otomatik yenilenir. Fedora 45'te Türk Telekom (DSL) ve Turkcell (mobil) ile test edilmiştir.
 
 ---
 
